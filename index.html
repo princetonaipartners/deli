@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Hamilton Deli & Grill — Quick Check-In</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      /* Slight restyle: deli greens */
+      --bg:#f6faf7; --card:#fff; --ink:#17212b; --muted:#667085;
+      --brand:#16a34a; --brand-2:#22c55e; --ok:#e7f7ec; --warn:#fff3cd; --err:#fde2e1;
+      --ring:#dcfce7; --shadow:0 10px 30px rgba(23,33,43,.06); --radius:16px;
+    }
+    html,body{
+      margin:0; height:100%;
+      background:
+        radial-gradient(60% 120% at 12% 0%, #d0f1da 0, transparent 55%),
+        radial-gradient(60% 120% at 100% 0%, #c8f3d1 0, transparent 55%),
+        var(--bg);
+      font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+      color:var(--ink);
+    }
+    .wrap{max-width:840px;margin:36px auto;padding:0 20px}
+    .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px; position:relative;}
+    h1{margin:0 0 8px;font-weight:800;letter-spacing:.2px}
+    .sub{color:var(--muted);margin-bottom:16px}
+    .banner{display:none;margin-bottom:16px;padding:12px 14px;border-radius:12px;font-weight:600}
+    .banner.ok{background:var(--ok)}
+    .banner.warn{background:var(--warn)}
+    .banner.err{background:var(--err)}
+    .grid{display:grid;gap:14px}
+    .two{grid-template-columns:1fr 1fr}
+    .field{display:flex;flex-direction:column;gap:6px}
+    label{font-weight:700}
+    input[type="text"],input[type="tel"],input[type="email"]{
+      padding:14px;border:1px solid #e5e7eb;border-radius:12px;font-size:16px;outline:none
+    }
+    input:focus{box-shadow:0 0 0 3px var(--ring);border-color:#a7f3d0}
+    .hint{color:var(--muted);font-size:14px}
+    .svc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+    .svc{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #e5e7eb;border-radius:12px}
+    .row{display:flex;align-items:center;gap:10px}
+    .actions{margin-top:18px}
+    button{
+      width:100%;padding:16px 18px;border:none;border-radius:14px;
+      background:linear-gradient(180deg,var(--brand),var(--brand-2));color:#fff;
+      font-weight:800;font-size:16px;cursor:pointer
+    }
+    button[disabled]{opacity:.6;cursor:not-allowed}
+    .summary{display:none}
+    .summary .box{background:#f6fff8;border:1px solid #e6f9ea;border-radius:14px;padding:18px}
+    .summary h2{margin:0 0 8px}
+    .muted2{color:#555}
+
+    /* Loading overlay (safe/no logic changes) */
+    .loading[hidden]{display:none !important;}
+    .loading{
+      position:absolute; inset:0;
+      background:rgba(255,255,255,.6);
+      border-radius:var(--radius);
+      display:flex; align-items:center; justify-content:center; gap:10px;
+      z-index:5;
+    }
+    .spinner{
+      width:22px;height:22px;border-radius:50%;
+      border:3px solid rgba(34,197,94,.25);
+      border-top-color: var(--brand);
+      animation:spin 0.9s linear infinite;
+    }
+    .loading-text{color:#334155;font-weight:700}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    /* Summary links */
+    .link-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .link-btn{
+      display:inline-block;text-decoration:none;font-weight:800;
+      border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;
+      color:var(--brand); background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.04);
+    }
+    .link-btn:hover{background:#f6fff8}
+    .promo-note{margin-top:8px;color:#6b7280;font-size:14px}
+
+    @media (max-width:700px){.two{grid-template-columns:1fr}.svc-grid{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" id="formCard" aria-live="polite">
+      <!-- Loading overlay -->
+      <div class="loading" id="loading" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="loading-text">Just a sec…</div>
+      </div>
+
+      <h1>Welcome to Hamilton Deli &amp; Grill</h1>
+      <div class="sub">Check in to earn rewards!</div>
+
+      <div class="banner ok" id="okBanner" role="status" aria-live="polite"></div>
+      <div class="banner warn" id="warnBanner" role="status" aria-live="polite"></div>
+      <div class="banner err" id="errBanner" role="alert"></div>
+
+      <form id="theForm" novalidate>
+        <div class="field">
+          <label for="phone">📞 Phone Number *</label>
+          <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(123) 456-7890" required />
+          <div class="hint">We’ll use this to find your profile and reward progress.</div>
+        </div>
+
+        <div id="profile-block" style="display:none; margin-top:14px;">
+          <div class="banner warn" style="display:block">
+            We couldn’t verify your profile automatically — please add your <b>name</b> and <b>birthday</b>.
+          </div>
+
+          <div class="grid two">
+            <div class="field">
+              <label for="fullName">👤 Full Name *</label>
+              <input id="fullName" type="text" autocomplete="name" placeholder="Jane Doe" />
+            </div>
+            <div class="field">
+              <label for="email">✉️ Email (Optional)</label>
+              <input id="email" type="email" autocomplete="email" placeholder="jane@example.com" />
+            </div>
+          </div>
+
+          <div class="grid two" style="margin-top:10px">
+            <div class="field">
+              <label for="birthday">🎂 Birthday *</label>
+              <input id="birthday" type="text" inputmode="numeric" autocomplete="bday"
+                     placeholder="yyyy-mm-dd" maxlength="10" aria-describedby="bdayHint" />
+              <div id="bdayHint" class="hint">Format: <b>YYYY-MM-DD</b>. Hyphens insert automatically.</div>
+            </div>
+            <div class="field">
+              <label class="row" style="margin-top:28px">
+                <input id="smsOptin" type="checkbox" />
+                <span>Send me exclusive offers &amp; rewards via SMS</span>
+              </label>
+              <div class="hint">We’ll only text about rewards and deli offers.</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:14px">
+          <label>What are you picking up today?</label>
+          <div class="svc-grid" role="group" aria-label="Select today’s categories">
+            <label class="svc"><input type="checkbox" name="svc" value="Grocery" /> 🛒 Grocery</label>
+            <label class="svc"><input type="checkbox" name="svc" value="Convenience" /> 🏪 Convenience</label>
+            <label class="svc"><input type="checkbox" name="svc" value="Coffee" /> ☕ Coffee</label>
+            <label class="svc"><input type="checkbox" name="svc" value="Deli/food" /> 🥪 Deli/Food</label>
+            <label class="svc"><input type="checkbox" name="svc" value="Krispy Chicken" /> 🍗 Krispy Chicken</label>
+            <label class="svc"><input type="checkbox" name="svc" value="Other" /> 🔸 Other</label>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="saveBtn" type="submit">Save &amp; Check In</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card summary" id="summaryCard">
+      <div class="banner ok" style="display:block" id="summaryMsg">Thanks for checking in!</div>
+      <div class="box">
+        <h2 id="visitsLeftText">Reward progress</h2>
+        <div class="muted2" id="servicesToday"></div>
+        <div class="muted2" id="rewardLine" style="margin-top:8px"></div>
+
+        <!-- Links -->
+        <div class="link-row" aria-label="Helpful links">
+          <a class="link-btn" href="https://www.google.com/search?sca_esv=90c02b908651c17b&rlz=1C1VDKB_enUS1111US1111&sxsrf=AE3TifM1GtK1MFwjvSBgcnpvUbXHNsoY9w:1756054023989&si=AMgyJEtREmoPL4P1I5IDCfuA8gybfVI2d5Uj7QMwYCZHKDZ-E4MQScdB3haeo5WTi8cfBo-3sf0b6XZPgFwWBCNZisb62KNCOpCPImErw7oenzP9CZ1Jk2yL5zvLs1jAN0cCxO0o-znlC0WnWkbzwAUpxTc9vJiRjg%3D%3D&q=Hamilton+Deli+%26+Grill+Reviews&sa=X&ved=2ahUKEwjrsbmC86OPAxWJEVkFHaHIHkAQ0bkNegQIPRAE&biw=1536&bih=826&dpr=1.25"
+             target="_blank" rel="noopener noreferrer">⭐ Please leave us a Google review</a>
+        </div>
+        <div class="promo-note">
+          Interested in offering a loyalty &amp; rewards program for your business?
+          <a href="https://princeton-ai.com" target="_blank" rel="noopener noreferrer">Contact us at princeton-ai.com</a>
+        </div>
+      </div>
+      <div class="actions" style="margin-top:18px"><button type="button" onclick="location.reload()">Done</button></div>
+    </div>
+  </div>
+
+  <script>
+    // === CONFIG ===
+    // TODO: replace with your new n8n webhook for Hamilton Deli & Grill
+    const WEBHOOK = 'https://princetonai.app.n8n.cloud/webhook/hamilton-deli-checkin';
+
+    // === STATE ===
+    let submissionId = null;
+    let round1Phone = null;
+    let round1Services = [];
+
+    const $ = (q) => document.querySelector(q);
+
+    function clearBanners(){
+      ['okBanner','warnBanner','errBanner'].forEach(id=>{
+        const el=$('#'+id); el.style.display='none'; el.textContent='';
+      });
+    }
+    function showWarn(t){ const el=$('#warnBanner'); el.textContent=t; el.style.display='block'; }
+    function showErr(t){ const el=$('#errBanner'); el.textContent=t; el.style.display='block'; }
+
+    // Loading overlay toggler
+    function setLoading(on){
+      const overlay = $('#loading');
+      const btn = $('#saveBtn');
+      if (on){
+        overlay.hidden = false;
+        btn.disabled = true;
+        $('#formCard').setAttribute('aria-busy','true');
+      } else {
+        overlay.hidden = true;
+        $('#formCard').removeAttribute('aria-busy');
+        btn.disabled = false;
+      }
+    }
+
+    function digits10(v) {
+      const d = String(v||'').replace(/\D/g,'');
+      return d.length >= 10 ? d.slice(-10) : null;
+    }
+
+    // YYYY-MM-DD mask + light validation
+    (function initBirthdayMask(){
+      const el = $('#birthday');
+      if (!el) return;
+
+      el.addEventListener('input', () => {
+        const digits = el.value.replace(/\D/g,'').slice(0,8); // YYYYMMDD
+        let out = '';
+        if (digits.length <= 4) out = digits;
+        else if (digits.length <= 6) out = digits.slice(0,4) + '-' + digits.slice(4);
+        else out = digits.slice(0,4) + '-' + digits.slice(4,6) + '-' + digits.slice(6);
+        el.value = out;
+      });
+
+      el.addEventListener('blur', () => {
+        const v = el.value.trim(); if (!v) return;
+        const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const err = (msg) => { showWarn(msg); el.focus(); };
+        if (!m) return err('Please enter your birthday as YYYY-MM-DD.');
+        const y = +m[1], mo = +m[2], d = +m[3];
+        if (mo < 1 || mo > 12) return err('Month must be 01–12.');
+        if (d < 1 || d > 31) return err('Day must be 01–31.');
+        const thirty = [4,6,9,11];
+        if (thirty.includes(mo) && d > 30) return err('That month has only 30 days.');
+        if (mo === 2 && d > 29) return err('February has at most 29 days.');
+      });
+    })();
+
+    function selectedServices(){
+      return Array.from(document.querySelectorAll('input[name="svc"]:checked')).map(el=>el.value);
+    }
+
+    async function post(url, body){
+      const res = await fetch(url, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    function visitsLeft(totalVisits){
+      if (!Number.isFinite(totalVisits)) return null;
+      const mod = totalVisits % 5;
+      return mod === 0 ? 5 : (5 - mod);
+    }
+
+    function renderSummary(r){
+      setLoading(false);
+      $('#formCard').style.display='none';
+      $('#summaryCard').style.display='block';
+      $('#summaryMsg').textContent = r.message || 'Thanks for checking in!';
+      const svc = Array.isArray(r.services) ? r.services : [];
+      $('#servicesToday').innerHTML = `<b>Items today:</b> ${svc.length?svc.join(', '):'—'}`;
+      const left = visitsLeft(Number(r.totalVisits));
+      $('#visitsLeftText').textContent = (left!=null)
+        ? `${left} visit${left===1?'':'s'} left before your next reward (Free Coffee or 20 oz drink).`
+        : 'Reward progress updated.';
+      $('#rewardLine').textContent = (r.hasReward && r.reward)
+        ? `🎉 Reward unlocked: FREE Coffee or 20 oz drink.`
+        : 'Show reward code at checkout if present.';
+    }
+
+    // === FORM HANDLER ===
+    $('#theForm').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      clearBanners();
+      const btn = $('#saveBtn');
+      btn.disabled = true;
+
+      try {
+        if (!submissionId) {
+          // ROUND 1 — only phone + categories
+          const phone = digits10($('#phone').value);
+          const services = selectedServices();
+          if (!phone) { showWarn('Please enter a valid phone number.'); btn.disabled=false; return; }
+          round1Phone = phone;
+          round1Services = services.slice();
+
+          setLoading(true);
+          const r1 = await post(WEBHOOK, { phone, services });
+
+          // Existing customer: go straight to summary
+          if (r1 && r1.success) {
+            renderSummary(r1);
+            return;
+          }
+
+          // New customer: show profile block
+          if (r1 && r1.askProfile) {
+            submissionId = r1.submissionId;
+            $('#profile-block').style.display = 'block';
+            showWarn('Please add your name and birthday to finish.');
+            setLoading(false);
+            btn.disabled = false;
+            return;
+          }
+
+          showErr('Something went wrong. Please try again.');
+          setLoading(false);
+          btn.disabled = false;
+          return;
+        }
+
+        // ROUND 2 — send full profile
+        const phone2 = digits10($('#phone').value) || round1Phone;
+        const services2 = selectedServices();
+        const servicesFinal = services2.length ? services2 : (round1Services || []);
+        const payload = {
+          submissionId,
+          phone: phone2,
+          services: servicesFinal,
+          name: $('#fullName').value.trim(),
+          birthday: $('#birthday').value.trim(),
+          email: $('#email').value.trim(),
+          smsOptin: $('#smsOptin').checked,
+        };
+
+        setLoading(true);
+        const r2 = await post(WEBHOOK, payload);
+        if (r2 && r2.success) {
+          renderSummary(r2);
+        } else if (r2 && r2.askProfile) {
+          showWarn('We still need your name and birthday. Please double-check and try again.');
+          setLoading(false);
+          btn.disabled = false;
+        } else {
+          showErr('Something went wrong finishing your check-in. Please try again.');
+          setLoading(false);
+          btn.disabled = false;
+        }
+      } catch (err) {
+        console.error(err);
+        showErr('Network error. Please try again.');
+        setLoading(false);
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
